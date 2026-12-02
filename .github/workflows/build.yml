@@ -1,0 +1,63 @@
+name: Build Realme Themes APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.24.5'
+          cache: true
+
+      - name: Generate Android platform
+        run: |
+          flutter create --platforms=android --org com.abood --project-name realme_themes .
+          rm -rf test
+
+      - name: Apply Android configuration
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/abood/realme_themes
+          cp native/MainActivity.kt android/app/src/main/kotlin/com/abood/realme_themes/MainActivity.kt
+          python3 <<'PY'
+          import re
+
+          path = 'android/app/src/main/AndroidManifest.xml'
+          text = open(path, encoding='utf-8').read()
+          if 'SET_WALLPAPER' not in text:
+              perms = (
+                  '\n    <uses-permission android:name="android.permission.INTERNET"/>'
+                  '\n    <uses-permission android:name="android.permission.SET_WALLPAPER"/>'
+                  '\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>'
+              )
+              text = re.sub(r'(<manifest[^>]*>)', lambda m: m.group(1) + perms, text, count=1)
+              open(path, 'w', encoding='utf-8').write(text)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: realme-themes-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
